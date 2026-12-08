@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import lt.samata.domain.EstimateRequestValidator;
 import lt.samata.domain.discount.DiscountRule;
+import lt.samata.domain.discount.LargeOrderDiscount;
 import lt.samata.domain.discount.PromotionDiscount;
 import lt.samata.domain.discount.RegularCustomerDiscount;
 import org.springframework.boot.SpringApplication;
@@ -36,5 +37,10 @@ public class EstimateApplication {
     @Bean("regularCustomer")
     DiscountRule regularCustomerDiscount() {
         return new RegularCustomerDiscount();
+    }
+
+    @Bean("largeOrder")
+    DiscountRule largeOrderDiscount() {
+        return new LargeOrderDiscount();
     }
 }
