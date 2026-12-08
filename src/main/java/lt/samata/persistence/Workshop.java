@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** A tenant: one car workshop with its own rates. Its id (e.g. "alfa") is what the X-Tenant-Id header carries. */
+/** A tenant: one car workshop with its own rates and settings. Every user and every row belongs to one workshop. */
 @Entity
 public class Workshop {
 
@@ -26,12 +26,26 @@ public class Workshop {
     private BigDecimal coefficientLengvasis;
     private BigDecimal coefficientVisureigis;
     private BigDecimal coefficientMikroautobusas;
+    /** Per-workshop setting: names of the discount rules this workshop uses, comma-separated, e.g. "promotion,regularCustomer". */
+    private String discountRules;
 
     protected Workshop() {
     }
 
     public String getId() {
         return id;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public List<String> getDiscountRules() {
+        return discountRules.isBlank() ? List.of() : List.of(discountRules.split(","));
+    }
+
+    public void setDiscountRules(List<String> ruleNames) {
+        this.discountRules = String.join(",", ruleNames);
     }
 
     public PriceList toPriceList(List<WorkItemEntity> workEntities) {

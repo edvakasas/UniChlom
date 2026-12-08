@@ -1,0 +1,32 @@
+# One command starts everything: docker compose up --build
+# All settings come from environment variables; defaults are below, override them in a .env file or the shell.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: samata
+      POSTGRES_USER: ${DB_USER:-samata}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-samata}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-samata} -d samata"]
+      interval: 2s
+      retries: 30
+
+  app:
+    build: .
+    ports:
+      - "${PORT:-8080}:8080"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/samata
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-samata}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-samata}
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update   # keep tables and data between restarts
+      SPRING_SQL_INIT_MODE: always            # data.sql only adds sample rows that are missing
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

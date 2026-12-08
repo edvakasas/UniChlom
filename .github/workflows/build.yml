@@ -16,12 +16,41 @@ jobs:
           cache: maven
       - name: Run tests
         run: mvn -B verify
-      - name: Start the app and run the demo request
+      - name: Start the app (H2) and run the demo request
         run: |
-          java -jar target/estimate-calculator-0.2.0.jar &
-          for i in $(seq 1 30); do curl -sf localhost:8080/api/works -H 'X-Tenant-Id: alfa' >/dev/null && break; sleep 2; done
-          curl -sf -X POST localhost:8080/api/estimates -H 'X-Tenant-Id: alfa' \
+          java -jar target/estimate-calculator-*.jar &
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/works -u alfa.meistras:demo123 >/dev/null && break; sleep 2; done
+          curl -sf -X POST localhost:8080/api/estimates -u alfa.meistras:demo123 \
                -H 'Content-Type: application/json' -d @demo/1-virs-ribos.json > response.json
           cat response.json; echo
           grep -q '"total":326.22' response.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/api/estimates)" = 401
           curl -sfL localhost:8080/swagger-ui.html > /dev/null && echo "Swagger UI OK"
+
+  docker-compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start app + PostgreSQL with one command
+        run: docker compose up --build -d
+      - name: Demo against the containers
+        run: |
+          for i in $(seq 1 60); do curl -sf localhost:8080/api/me -u alfa.meistras:demo123 >/dev/null && break; sleep 2; done
+          curl -sf -X POST localhost:8080/api/estimates -u alfa.meistras:demo123 \
+               -H 'Content-Type: application/json' -d @demo/1-virs-ribos.json | tee response.json; echo
+          grep -q '"total":326.22' response.json
+          # a mechanic may not change settings, the owner may
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X PUT localhost:8080/api/settings -u alfa.meistras:demo123 \
+                  -H 'Content-Type: application/json' -d '{"discountRules":["promotion"]}')" = 403
+          curl -sf -X PUT localhost:8080/api/settings -u alfa.vadovas:demo123 \
+               -H 'Content-Type: application/json' -d '{"discountRules":["promotion","regularCustomer"]}'; echo
+      - name: Data survives an app restart (PostgreSQL volume, stateless app)
+        run: |
+          docker compose restart app
+          for i in $(seq 1 60); do curl -sf localhost:8080/api/me -u alfa.meistras:demo123 >/dev/null && break; sleep 2; done
+          curl -sf localhost:8080/api/estimates -u alfa.meistras:demo123 | tee list.json; echo
+          grep -q '"total":326.22' list.json
+          test "$(curl -sf localhost:8080/api/estimates -u beta.meistras:demo123)" = "[]"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs

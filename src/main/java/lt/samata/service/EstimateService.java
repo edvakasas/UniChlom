@@ -5,8 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lt.samata.domain.Estimate;
 import lt.samata.domain.EstimateCalculator;
 import lt.samata.domain.EstimateRequest;
+import lt.samata.domain.EstimateRequestValidator;
 import lt.samata.domain.PriceList;
 import lt.samata.domain.WorkItem;
+import lt.samata.domain.discount.DiscountRule;
 import lt.samata.persistence.EstimateEntity;
 import lt.samata.persistence.EstimateRepository;
 import lt.samata.persistence.WorkItemRepository;
@@ -17,10 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Connects the steps of a use case: load the workshop's price list, run the core module, save the result.
- * Every method takes the workshop id first, and every lookup is filtered by it (tenant isolation).
+ * Connects the steps of a use case: load the workshop's price list and settings, run the core module, save the result.
+ * Every method takes the workshop id first (the controller takes it from the logged-in user), and every lookup is
+ * filtered by it (tenant isolation).
  */
 @Service
 @Transactional
@@ -29,20 +33,27 @@ public class EstimateService {
     private final WorkshopRepository workshops;
     private final WorkItemRepository workItems;
     private final EstimateRepository estimates;
-    private final EstimateCalculator calculator;
+    private final EstimateRequestValidator validator;
+    private final Map<String, DiscountRule> discountRules; // every rule the system offers, by bean name
     private final ObjectMapper objectMapper;
 
-    public EstimateService(WorkshopRepository workshops, WorkItemRepository workItems,
-                           EstimateRepository estimates, EstimateCalculator calculator, ObjectMapper objectMapper) {
+    public EstimateService(WorkshopRepository workshops, WorkItemRepository workItems, EstimateRepository estimates,
+                           EstimateRequestValidator validator, Map<String, DiscountRule> discountRules,
+                           ObjectMapper objectMapper) {
         this.workshops = workshops;
         this.workItems = workItems;
         this.estimates = estimates;
-        this.calculator = calculator;
+        this.validator = validator;
+        this.discountRules = discountRules;
         this.objectMapper = objectMapper;
     }
 
     public EstimateResponse create(String workshopId, EstimateRequest request) {
-        Estimate estimate = calculator.calculate(request, loadPriceList(workshopId));
+        Workshop workshop = findWorkshop(workshopId);
+        // the calculator gets only the rules this workshop has switched on; it does not know which ones they are
+        List<DiscountRule> rules = workshop.getDiscountRules().stream().map(discountRules::get).toList();
+        EstimateCalculator calculator = new EstimateCalculator(validator, rules);
+        Estimate estimate = calculator.calculate(request, workshop.toPriceList(workItems.findByWorkshopId(workshopId)));
         EstimateEntity saved = estimates.save(
                 new EstimateEntity(workshopId, estimate.status(), estimate.total(), toJson(estimate)));
         return toResponse(saved);
@@ -70,6 +81,30 @@ public class EstimateService {
         return loadPriceList(workshopId).works().values().stream()
                 .sorted(Comparator.comparing(WorkItem::code))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public WorkshopSettings getSettings(String workshopId) {
+        return toSettings(findWorkshop(workshopId));
+    }
+
+    public WorkshopSettings updateSettings(String workshopId, List<String> ruleNames) {
+        if (ruleNames == null) {
+            throw new BadRequestException("Nenurodytos nuolaidų taisyklės (discountRules)");
+        }
+        for (String name : ruleNames) {
+            if (!discountRules.containsKey(name)) {
+                throw new BadRequestException("Nežinoma nuolaidos taisyklė: " + name);
+            }
+        }
+        Workshop workshop = findWorkshop(workshopId);
+        workshop.setDiscountRules(ruleNames.stream().distinct().toList());
+        return toSettings(workshop);
+    }
+
+    private WorkshopSettings toSettings(Workshop workshop) {
+        return new WorkshopSettings(workshop.getName(), workshop.getDiscountRules(),
+                discountRules.keySet().stream().sorted().toList());
     }
 
     private PriceList loadPriceList(String workshopId) {

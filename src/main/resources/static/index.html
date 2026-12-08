@@ -21,15 +21,18 @@
 <body>
 <h1>Autoserviso sąmata</h1>
 
+<fieldset id="login-box">
+  <legend>Prisijungimas</legend>
+  <label>Naudotojas <input id="username" autocomplete="username" placeholder="alfa.meistras"></label>
+  <label>Slaptažodis <input id="password" type="password" autocomplete="current-password"></label>
+  <button type="button" id="login">Prisijungti</button>
+  <span id="who"></span>
+</fieldset>
+
+<div id="app" hidden>
 <form id="estimate-form">
   <fieldset>
-    <legend>Servisas ir automobilis</legend>
-    <label>Servisas
-      <select id="workshop">
-        <option value="alfa">Autoservisas Alfa</option>
-        <option value="beta">Autoservisas Beta</option>
-      </select>
-    </label>
+    <legend>Automobilis ir klientas</legend>
     <label>Automobilio klasė
       <select id="car-class">
         <option>LENGVASIS</option><option>VISUREIGIS</option><option>MIKROAUTOBUSAS</option>
@@ -57,10 +60,17 @@
 </form>
 
 <fieldset>
-  <legend>Išsaugota sąmata (pasirinkto serviso)</legend>
+  <legend>Išsaugota sąmata (jūsų serviso)</legend>
   <label>Sąmatos Nr. <input type="number" id="estimate-id" min="1"></label>
   <button type="button" id="view">Peržiūrėti</button>
 </fieldset>
+
+<fieldset>
+  <legend>Serviso nustatymai: taikomos nuolaidos (keisti gali tik vadovas)</legend>
+  <div id="rules"></div>
+  <button type="button" id="save-settings">Išsaugoti nustatymus</button>
+</fieldset>
+</div>
 
 <div id="result"></div>
 
@@ -72,12 +82,47 @@ const euro = n => decimal(Number(n).toFixed(2)) + ' €';
 const STATUS = { PARENGTA: 'Parengta', LAUKIA_PATVIRTINIMO: 'Laukia kliento patvirtinimo', PATVIRTINTA: 'Patvirtinta' };
 const esc = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
+const RULES = { promotion: 'Akcija darbui', regularCustomer: 'Nuolatinio kliento nuolaida', largeOrder: 'Didelio užsakymo nuolaida' };
+// Kept only in this variable: the server has no session, so every request sends the user name and password again.
+let credentials = null;
+
 function api(method, path, body) {
   return fetch(path, {
     method,
-    headers: { 'X-Tenant-Id': $('workshop').value, 'Content-Type': 'application/json' },
+    headers: { 'Authorization': 'Basic ' + credentials, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined
   }).then(async response => ({ ok: response.ok, data: await response.json() }));
+}
+
+async function login() {
+  const bytes = new TextEncoder().encode(`${$('username').value}:${$('password').value}`);
+  credentials = btoa(String.fromCharCode(...bytes));
+  const { ok, data } = await api('GET', '/api/me');
+  if (!ok) { $('who').textContent = ' ' + data.errors.join('; '); $('app').hidden = true; return; }
+  $('who').textContent = ` Prisijungta: ${data.username} (servisas ${data.workshopId}, rolė ${data.role})`;
+  $('app').hidden = false;
+  $('result').innerHTML = '';
+  loadWorks();
+  loadSettings();
+}
+
+async function loadSettings() {
+  const { ok, data } = await api('GET', '/api/settings');
+  if (!ok) { $('rules').textContent = data.errors.join('; '); return; }
+  $('rules').innerHTML = '';
+  for (const rule of data.availableDiscountRules) {
+    const label = document.createElement('label');
+    label.innerHTML = `<input type="checkbox" value="${esc(rule)}"${data.discountRules.includes(rule) ? ' checked' : ''}> `;
+    label.append(RULES[rule] || rule);
+    $('rules').append(label);
+  }
+}
+
+async function saveSettings() {
+  const discountRules = [...$('rules').querySelectorAll('input:checked')].map(box => box.value);
+  const { ok, data } = await api('PUT', '/api/settings', { discountRules });
+  if (ok) { $('result').innerHTML = '<p class="status">Nustatymai išsaugoti.</p>'; } else { showErrors(data.errors, 'Klaida'); }
+  loadSettings();
 }
 
 async function loadWorks() {
@@ -173,11 +218,12 @@ $('view').onclick = async () => {
   const { ok, data } = await api('GET', `/api/estimates/${encodeURIComponent($('estimate-id').value)}`);
   ok ? showEstimate(data) : showErrors(data.errors, 'Klaida');
 };
-$('workshop').onchange = loadWorks;
+$('login').onclick = login;
+$('password').onkeydown = event => { if (event.key === 'Enter') login(); };
+$('save-settings').onclick = saveSettings;
 $('add-part').onclick = () => addPartRow();
 
 addPartRow();
-loadWorks();
 </script>
 </body>
 </html>

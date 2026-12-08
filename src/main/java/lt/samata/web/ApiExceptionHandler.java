@@ -2,10 +2,10 @@ package lt.samata.web;
 
 import lt.samata.domain.InvalidEstimateException;
 import lt.samata.persistence.EstimateStateException;
+import lt.samata.service.BadRequestException;
 import lt.samata.service.NotFoundException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
-import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -37,10 +37,10 @@ public class ApiExceptionHandler {
         return new ErrorResponse(List.of(e.getMessage()));
     }
 
-    @ExceptionHandler(MissingRequestHeaderException.class)
+    @ExceptionHandler(BadRequestException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    ErrorResponse missingTenant(MissingRequestHeaderException e) {
-        return new ErrorResponse(List.of("Nenurodytas servisas: trūksta antraštės " + EstimateController.TENANT_HEADER));
+    ErrorResponse badRequest(BadRequestException e) {
+        return new ErrorResponse(List.of(e.getMessage()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

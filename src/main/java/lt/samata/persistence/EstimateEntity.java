@@ -7,7 +7,6 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import lt.samata.domain.EstimateStatus;
 
@@ -34,7 +33,7 @@ public class EstimateEntity {
 
     private BigDecimal total;
 
-    @Lob
+    @Column(length = 20000) // plain text column: works the same in H2 and PostgreSQL (a @Lob would be an OID there)
     private String detailsJson;
 
     private Instant createdAt;
