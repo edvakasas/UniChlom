@@ -42,6 +42,12 @@ jobs:
           # a mechanic may not change settings, the owner may
           test "$(curl -s -o /dev/null -w '%{http_code}' -X PUT localhost:8080/api/settings -u alfa.meistras:demo123 \
                   -H 'Content-Type: application/json' -d '{"discountRules":["promotion"]}')" = 403
+          # quality scenario 4.1 in the running system: Alfa's owner switches on the large-order discount -> 319.44
+          curl -sf -X PUT localhost:8080/api/settings -u alfa.vadovas:demo123 \
+               -H 'Content-Type: application/json' -d '{"discountRules":["promotion","regularCustomer","largeOrder"]}'; echo
+          curl -sf -X POST localhost:8080/api/estimates -u alfa.meistras:demo123 \
+               -H 'Content-Type: application/json' -d @demo/1-virs-ribos.json | tee large.json; echo
+          grep -q '"total":319.44' large.json
           curl -sf -X PUT localhost:8080/api/settings -u alfa.vadovas:demo123 \
                -H 'Content-Type: application/json' -d '{"discountRules":["promotion","regularCustomer"]}'; echo
       - name: Data survives an app restart (PostgreSQL volume, stateless app)
